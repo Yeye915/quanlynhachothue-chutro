@@ -3,3 +3,6 @@ node_modules/
 TroAn-*.json
 Thu-chi-*.csv
 .DS_Store
+!.env.example
+data/
+*.sqlite*
