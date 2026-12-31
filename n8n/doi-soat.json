@@ -1,0 +1,92 @@
+{
+  "id": "TroAnPaymentFlow",
+  "name": "TrọAn · Đối soát và nhắc tiền",
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "nodes": [
+    {
+      "id": "a02c938c-2e03-471c-a21c-c743c484204e",
+      "name": "Mỗi phút",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -360,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b2f1aab8-d4d6-45de-aeae-482588360cd6",
+      "name": "Kiểm tra ngay",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -360,
+        210
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "7d229260-885e-4828-8bd9-715b6b1abdae",
+      "name": "Kiểm tra SePay và nhắc Gmail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://troan:8000/api/automation/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "TroAnTriggerKey1",
+          "name": "TrọAn · Đối soát"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mỗi phút": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra SePay và nhắc Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra ngay": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra SePay và nhắc Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

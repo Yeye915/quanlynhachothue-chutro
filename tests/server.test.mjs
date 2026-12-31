@@ -19,6 +19,8 @@ test("Đăng nhập chủ và người thuê, thu hồi mã, chặn thao tác c�
       APP_ORIGIN: origin,
       OWNER_EMAIL: "owner@example.org",
       OWNER_KEY: code,
+      N8N_RUN_KEY: code + "automation",
+      AUTOMATION_DRIVER: "n8n",
     },
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -51,6 +53,13 @@ test("Đăng nhập chủ và người thuê, thu hồi mã, chặn thao tác c�
     assert.match(cookie, /HttpOnly/);
     return cookie.split(";")[0];
   };
+  assert.equal((await call("automation/run", { paid: true })).status, 403);
+  const auto = await fetch(origin + "/api/automation/run", {
+    method: "POST",
+    headers: { "X-TroAn-Key": code + "automation" },
+  });
+  assert.equal(auto.status, 200);
+  assert.equal((await auto.json()).status, "off");
   const owner = await login({
     role: "owner",
     email: "owner@example.org",
@@ -61,6 +70,7 @@ test("Đăng nhập chủ và người thuê, thu hồi mã, chặn thao tác c�
     l = h.leases[1],
     email = "person@example.org";
   delete h.sample;
+  for (const b of h.bills) b.paid = 0;
   Object.assign(l, { email, portal: true, remind: false });
   const res = await call("state", { data, rev: 0 }, owner, "PUT");
   assert.equal(res.status, 200);

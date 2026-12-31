@@ -1,3 +1,4 @@
+import { showQR, watchPayments } from "./payments.js";
 import { icon as I } from "./icons.js";
 import {
   uid,
@@ -81,6 +82,7 @@ function startOwner(session) {
     portal: ["KeyRound", "Cổng người thuê"],
     contracts: ["FileText", "Hợp đồng"],
     bills: ["ReceiptText", "Hóa đơn"],
+    bank: ["QrCode", "Thu tiền QR"],
     meters: ["PlugZap", "Điện nước"],
     finance: ["Wallet", "Thu chi"],
     settings: ["Settings", "Cài đặt"],
@@ -91,7 +93,7 @@ function startOwner(session) {
   const mini = (a, i, title, id = "") =>
     `<button type="button" data-action="${a}" data-id="${id}" class="mini" title="${title}" aria-label="${title}">${I(i)}</button>`;
   const badge = (s) =>
-    `<span class="badge ${["Quá hạn", "Hết hạn"].includes(s) ? "red" : ["Chưa thu", "Sắp hết hạn", "Bảo trì", "Thu một phần"].includes(s) ? "gold" : ["Còn trống", "Đã kết thúc"].includes(s) ? "blue" : ""}">${s}</span>`;
+    `<span class="badge ${["Quá hạn", "Hết hạn", "Cần kiểm tra"].includes(s) ? "red" : ["Chưa thu", "Sắp hết hạn", "Bảo trì", "Thu một phần", "Chưa kết nối", "Chờ kiểm tra"].includes(s) ? "gold" : ["Còn trống", "Đã kết thúc"].includes(s) ? "blue" : ""}">${s}</span>`;
   const avatar = (n, j) =>
     `<span class="avatar c${j % 5}">${esc(
       n
@@ -175,7 +177,7 @@ function startOwner(session) {
     app.innerHTML = `<div class="shade" data-action="menu"></div>
  <aside><button class="logo" data-action="go" data-id="home"><img width="39" src="logo.svg" alt="">Trọ<span>An</span></button>
  <nav>${navitem("home")}<h3>Quản lý</h3>${["rooms", "tenants", "contracts", "portal"].map(navitem).join("")}
- <h3>Tài chính</h3>${["bills", "meters", "finance"].map(navitem).join("")}
+ <h3>Tài chính</h3>${["bills", "bank", "meters", "finance"].map(navitem).join("")}
  <hr>${navitem("settings")}${navitem("help")}</nav>
  <img src="town.svg" class="town" alt=""></aside>
  <div class="shell"><header>
@@ -318,6 +320,7 @@ function startOwner(session) {
           : "Đang thuê";
   const who = (l) => room(l.room).name + " " + l.name + " " + l.phone;
   function listView() {
+    if (page === "bank") return bankPage();
     if (page === "portal") {
       const people = active();
       const how = session.hosted
@@ -487,7 +490,7 @@ function startOwner(session) {
   function help() {
     return `<section class="card block"><h2>Bắt đầu quản lý</h2><p>Chọn tên nhà ở đầu trang để tạo nhà trọ riêng. Nhập địa chỉ, đơn giá điện, nước và phí dịch vụ. Nhà mẫu được tách riêng với dữ liệu của bạn.</p>${btn("property", "Thêm nhà trọ", "Plus", "primary")}
  <h2>Phòng và hợp đồng</h2><p>Tạo phòng rồi chọn “Thêm khách thuê”. Mỗi phòng có một người đại diện, kèm tổng số người ở. Phòng vẫn có người thuê khi hợp đồng hết hạn cho đến khi bạn xác nhận trả phòng.</p>
- <h2>Điện nước và hóa đơn</h2><p>Chọn kỳ, ghi chỉ số mới rồi tạo hóa đơn. Bạn có thể nhập trực tiếp chỉ số khi lập hóa đơn. Giá phòng được tính trọn tháng, có thể sửa trước khi lập. Mở hóa đơn để ghi nhận từng khoản thanh toán hoặc in. Đơn giá mới chỉ áp dụng cho hóa đơn lập sau khi thay đổi.</p>
+ <h2>Điện nước và hóa đơn</h2><p>Chọn kỳ, ghi chỉ số mới rồi tạo hóa đơn. Bạn có thể nhập trực tiếp chỉ số khi lập hóa đơn. Giá phòng được tính trọn tháng, có thể sửa trước khi lập. Vào Thu tiền QR để kết nối SePay, sau đó mở hóa đơn và chọn Thu bằng VietQR. Chỉ các giao dịch đã khớp mới được tự động ghi nhận. Đơn giá mới chỉ áp dụng cho hóa đơn lập sau khi thay đổi.</p>
  <h2>Thu chi và sao lưu</h2><p>Tiền thu được tính theo kỳ hóa đơn, tiền chi theo ngày chi. Tiền cọc được theo dõi riêng trong hợp đồng. Số phòng và người ở luôn thể hiện tình trạng hiện tại. Vào Cài đặt để tải bản sao lưu định kỳ. Chỉ sử dụng trên thiết bị riêng của bạn.</p></section>`;
   }
   const facts = (rows) =>
@@ -890,40 +893,212 @@ function startOwner(session) {
         actions(
           btn("print", "In hóa đơn", "Printer", "outline"),
           balance(b)
-            ? btn("pay", "Thu tiền", "HandCoins", "primary", id)
+            ? h.sample
+              ? btn("go", "Thiết lập thu QR", "QrCode", "outline", "bank")
+              : btn("qr", "Thu bằng VietQR", "QrCode", "primary", id)
             : badge("Đã thu"),
-          b.paid
-            ? btn("correct", "Sửa số đã thu", "", "link", id)
-            : mini("deleteBill", "Trash2", "Xóa hóa đơn", id),
+          b.paid ? "" : mini("deleteBill", "Trash2", "Xóa hóa đơn", id),
         ),
     );
   }
-  function payment(id, correct = false) {
-    const b = get(h.bills, id);
+  const when = (t) =>
+    t
+      ? new Date(t).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
+      : "Chưa có dữ liệu";
+  let bankInfo;
+  function bankPage() {
+    queueMicrotask(loadBank);
+    const rows = (db.bankReceipts || [])
+      .filter((r) => get(h.bills, r.bill))
+      .reverse();
+    return `<div id="bankInfo" aria-live="polite"><section class="card block">Đang tải tài khoản nhận tiền…</section></div>
+    <section class="card tablecard">${rowHead("Tiền vào · " + esc(h.name))}
+    ${
+      rows.length
+        ? table(
+            [
+              "Thời gian",
+              "Phòng",
+              "Kỳ",
+              "Nội dung",
+              "Tiền vào",
+              "Hóa đơn",
+              "n8n Cloud",
+              "",
+            ],
+            rows.map((r) => {
+              const b = get(h.bills, r.bill);
+              return tr("bill", b.id, [
+                when(r.at),
+                label(b),
+                date(b.month),
+                esc(r.ref),
+                money(r.amount),
+                badge(r.complete ? "Đã thu" : "Thu một phần"),
+                '<span data-notice="' + esc(r.tx) + '">—</span>',
+              ]);
+            }),
+          )
+        : nothing(
+            h.sample
+              ? "Nhà mẫu không nhận tiền. Hãy thêm nhà trọ của bạn."
+              : "Chưa có giao dịch khớp với hóa đơn của nhà này.",
+          )
+    }</section>`;
+  }
+  async function loadBank() {
+    const target = $("#bankInfo");
+    if (!target) return;
+    try {
+      const info = await request("bank");
+      if (!target.isConnected) return;
+      bankInfo = info;
+      const { linked, bank, checked, status } = info;
+      const automation = session.hosted
+        ? "Trang đối soát khi đang mở và trước lịch nhắc Gmail hằng ngày."
+        : session.automation === "n8n"
+          ? "n8n gọi đối soát mỗi phút khi hệ thống đang chạy. Lần gọi gần nhất · " +
+            when(info.lastRun || session.lastRun)
+          : "Máy chủ tự đối soát mỗi phút khi đang chạy.";
+      target.innerHTML = `<div class="bankCards">
+       <section class="card block">
+        <div class="bankLabel">${I("Landmark", 24)}<h2>Tài khoản nhận tiền</h2></div>
+        ${
+          linked
+            ? `<div class="bankAccount"><span>${esc(bank.bank)} · ${esc(bank.holder)}</span><strong>${esc(bank.number)}</strong><span>Áp dụng cho tất cả nhà trọ</span></div>
+         ${actions(btn("linkBank", "Cập nhật", "Pencil", "outline"), btn("unlinkBank", "Ngắt kết nối", "", "link"))}`
+            : `<p>Kết nối SePay để tạo mã VietQR cho từng hóa đơn tiền phòng, điện và nước. Người thuê có thể quét mã ngay trong trang của mình.</p>
+        ${btn("linkBank", "Kết nối SePay", "Plus", "primary")}`
+        }
+       </section>
+       <section class="card block">
+        ${rowHead("Đối soát tự động", badge(!linked ? "Chưa kết nối" : status === "error" ? "Cần kiểm tra" : status === "ok" ? "Đã kết nối" : "Chờ kiểm tra"))}
+        <p>${automation} Khi nhận đủ tiền, hệ thống cập nhật hóa đơn và dừng nhắc trả tiền.</p>
+        ${
+          linked
+            ? `<div class="reminder">${status === "error" ? "Không đọc được giao dịch. Hãy kiểm tra kết nối SePay và quyền đọc giao dịch." : "Kiểm tra gần nhất · " + when(checked)}<br>Webhook n8n Cloud · ${bank.notify ? "Đã cấu hình" : "Chưa bật"}</div><br>${btn("bankCheck", "Kiểm tra giao dịch", "History", "outline")}`
+            : '<div class="reminder">Chỉ xác nhận đã thu khi giao dịch tiền vào khớp mã hóa đơn và đã nhận đủ số tiền.</div>'
+        }
+       </section></div>
+       <section class="card block bankHelp"><h2>Cách thu bằng VietQR</h2>
+         <ol><li><b>Liên kết tài khoản</b><p>Thêm tài khoản ngân hàng vào SePay và cấp quyền đọc tài khoản, giao dịch cho API Token v2.</p></li>
+         <li><b>Mở hóa đơn</b><p>Chọn Thu bằng VietQR trên hóa đơn thật. Mỗi mã có sẵn số tiền và nội dung chuyển khoản.</p></li>
+         <li><b>Kiểm tra tiền vào</b><p>Chuyển thiếu sẽ giảm số còn nợ. Nếu chuyển thừa hoặc sai nội dung, hãy đối chiếu sao kê trước khi thu thêm.</p></li></ol>
+         ${h.sample ? btn("property", "Thêm nhà trọ", "Plus", "outline") : btn("go", "Mở hóa đơn", "ReceiptText", "outline", "bills")}
+       </section>`;
+      const reports = new Map(
+        (info.notices || []).map((n) => [n.tx, n.status]),
+      );
+      for (const el of document.querySelectorAll("[data-notice]"))
+        el.textContent =
+          { pending: "Đang gửi", accepted: "Đã tiếp nhận", failed: "Lỗi gửi" }[
+            reports.get(el.dataset.notice)
+          ] || "—";
+    } catch (e) {
+      target.textContent = e.message;
+    }
+  }
+  function linkBank() {
     open(
-      (correct ? "Điều chỉnh" : "Thu tiền") +
-        " · " +
-        room(lease(b.lease).room).name,
-      facts([
-        ["Tổng cộng", money(charge(b))],
-        ["Đã thu", money(b.paid)],
-        ["Còn phải thu", money(balance(b))],
-      ]) +
-        nf(
-          "amount",
-          correct ? "Tổng số tiền đã nhận (₫)" : "Số tiền nhận thêm (₫)",
-          correct ? b.paid : balance(b),
-        ),
+      "Kết nối SePay",
+      "<p>Chỉ dùng token có quyền đọc tài khoản và giao dịch. TrọAn sẽ kiểm tra thông tin người nhận trên SePay.</p>" +
+        field(
+          "number",
+          "Số tài khoản ngân hàng",
+          bankInfo?.bank?.number || "",
+          "text",
+          'inputmode="numeric" pattern="[0-9]{4,19}" autocomplete="off"',
+        ) +
+        field(
+          "token",
+          "API Token SePay v2",
+          "",
+          "password",
+          'autocomplete="new-password"',
+        ) +
+        '<details class="hookSetup"><summary>Thông báo qua n8n Cloud (tùy chọn)</summary><p>Nhập webhook của quy trình báo đã thu. Để trống cả hai ô để tắt thông báo khi lưu.</p>' +
+        field(
+          "hook",
+          "Production URL",
+          "",
+          "url",
+          'optional placeholder="https://…app.n8n.cloud/webhook/…" autocomplete="off"',
+        ) +
+        field(
+          "hookKey",
+          "Khóa X-TroAn-Key",
+          "",
+          "password",
+          'optional autocomplete="new-password"',
+        ) +
+        "</details>" +
+        (bankInfo?.bank?.notify
+          ? '<div class="reminder">Đã bật n8n Cloud. Nhập lại URL và khóa nếu muốn giữ kết nối.</div>'
+          : ""),
       async (v) => {
-        const paid = correct ? v.amount : b.paid + v.amount;
-        if (paid > charge(b) || (!correct && !v.amount))
-          err("Số tiền không hợp lệ. Vui lòng kiểm tra lại.");
-        await persist(() => (b.paid = paid), "Đã cập nhật thanh toán");
-        bill(id);
+        if (!!v.hook !== !!v.hookKey)
+          err("Nhập cả URL và khóa n8n Cloud hoặc để trống cả hai.");
+        const submit = modal.querySelector(".foot .primary");
+        submit.disabled = true;
+        try {
+          await request("bank/link", v);
+          if (!submit.isConnected) return;
+          go("bank");
+          toast("Đã kết nối tài khoản SePay");
+          await checkBank();
+        } finally {
+          submit.disabled = false;
+        }
       },
-      "Xác nhận",
+      "Kiểm tra và lưu",
     );
   }
+  async function refreshBalance(info) {
+    if (
+      info.rev === session.rev ||
+      busy ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const result = await request("session");
+    if (
+      result.role !== "owner" ||
+      !result.data ||
+      result.rev <= session.rev ||
+      busy ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const latest =
+      result.data.bankReceipts?.slice(db.bankReceipts?.length || 0) || [];
+    db = validate(result.data);
+    Object.assign(session, result);
+    render();
+    const r = latest.at(-1);
+    if (r)
+      toast(
+        (r.complete
+          ? "Đã thu đủ tiền · " + money(r.total)
+          : "Đã nhận một phần · " + money(r.amount)) +
+          " · " +
+          r.ref,
+      );
+  }
+  async function checkBank() {
+    const info = await request("bank/check", {});
+    await refreshBalance(info);
+    if (page === "bank") await loadBank();
+    if (info.status === "error") toast("Chưa thể đọc giao dịch từ SePay.");
+  }
+  watchPayments(
+    request,
+    async (info) => {
+      await refreshBalance(info);
+      if (page === "bank") await loadBank();
+    },
+    () => !busy && db.houses.some((h) => !h.sample),
+  );
+
   function cost(id) {
     const c = get(h.costs, id) || {
       id: uid(),
@@ -1300,8 +1475,27 @@ function startOwner(session) {
     invoice: (id) => reading(id, true),
     meter: (id) => reading(id, false),
     bill,
-    pay: (id) => payment(id),
-    correct: (id) => payment(id, true),
+    qr: (id) => {
+      modal.close();
+      showQR(
+        request,
+        id,
+        () => refreshBalance({}).catch(report),
+        () => go("bank"),
+      );
+    },
+    linkBank,
+    unlinkBank: () =>
+      confirmAction(
+        "Ngắt kết nối SePay",
+        "Ngừng tạo mã và kiểm tra giao dịch cho tất cả nhà trọ? Lịch sử thu vẫn được giữ lại.",
+        async () => {
+          await request("bank/remove", {});
+          go("bank");
+          toast("Đã ngắt kết nối SePay");
+        },
+      ),
+    bankCheck: checkBank,
     deleteBill: (id) =>
       confirmAction(
         "Xóa hóa đơn",
@@ -1399,7 +1593,7 @@ function startOwner(session) {
       !busy &&
       (e.ctrlKey || e.metaKey) &&
       e.key.toLowerCase() === "k" &&
-      !modal.open
+      !document.querySelector("dialog[open]")
     ) {
       e.preventDefault();
       search();

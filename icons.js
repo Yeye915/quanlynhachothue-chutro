@@ -1,5 +1,7 @@
 // Lucide icons, see lucide-license.txt
 const paths = {
+  QrCode:
+    '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 14h3v3h4m-7 4h1m6 0h-2m2-8v1M6.5 6.5h.01m11 0h.01m-11 11h.01"/>',
   LayoutGrid:
     '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   House:

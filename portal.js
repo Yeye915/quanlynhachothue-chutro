@@ -1,3 +1,4 @@
+import { showQR, watchPayments } from "./payments.js";
 import { icon as I } from "./icons.js";
 import { balance, charge, status, total } from "./model.js";
 const app = document.querySelector("#app");
@@ -78,11 +79,11 @@ export function login(hosted) {
     }
   };
 }
-function receipt(b) {
+function receipt(b, canPay) {
   const row = (name, value) =>
     "<div><span>" + name + "</span><b>" + money(value) + "</b></div>";
   return `<details class="receipt"><summary><span>${I("ReceiptText")}<b>Tháng ${date(b.month)}</b></span><span>${money(charge(b))} <small class="badge ${balance(b) ? "gold" : ""}">${status(b)}</small>${I("ChevronDown", 16)}</span></summary>
- <div class="facts"><div><span>Hạn thanh toán</span><b>${date(b.due)}</b></div>${row("Tiền phòng", b.rent)}${row("Điện · " + b.e0 + " – " + b.e1 + " kWh × " + money(b.eRate), (b.e1 - b.e0) * b.eRate)}${row("Nước · " + b.w0 + " – " + b.w1 + " m³ × " + money(b.wRate), (b.w1 - b.w0) * b.wRate)}${row("Phí dịch vụ", b.fee)}${row("Đã thanh toán", b.paid)}${row("Còn phải trả", balance(b))}</div></details>`;
+ <div class="facts"><div><span>Hạn thanh toán</span><b>${date(b.due)}</b></div>${row("Tiền phòng", b.rent)}${row("Điện · " + b.e0 + " – " + b.e1 + " kWh × " + money(b.eRate), (b.e1 - b.e0) * b.eRate)}${row("Nước · " + b.w0 + " – " + b.w1 + " m³ × " + money(b.wRate), (b.w1 - b.w0) * b.wRate)}${row("Phí dịch vụ", b.fee)}${row("Đã thanh toán", b.paid)}${row("Còn phải trả", balance(b))}</div>${canPay && b.id && balance(b) > 0 ? `<button class="primary tenantPay" data-qr="${esc(b.id)}">${I("QrCode", 18)}Thanh toán VietQR</button>` : ""}</details>`;
 }
 export function tenant(session, root = app) {
   root.innerHTML = `<header class="tenantHead">${logo}<button class="outline" id="exit">${I("LogOut", 17)}Đăng xuất</button></header>
@@ -94,11 +95,28 @@ export function tenant(session, root = app) {
          l,
        ) => `<section class="card block"><div class="tenant-info"><div><h2>${esc(l.house)} · ${esc(l.room)}</h2><p>${esc(l.address)}</p></div><div><span>Còn phải trả</span><strong>${money(total(l.bills, balance))}</strong></div></div>
  <div class="facts"><div>Người thuê<b>${esc(l.name)}</b></div><div>Chủ trọ<b>${esc(l.owner)}</b></div><div>Hợp đồng<b>${date(l.start)} – ${date(l.end)}</b></div><div>Tiền thuê mỗi tháng<b>${money(l.rent)}</b></div><div>Tiền cọc<b>${money(l.deposit)}</b></div></div>
- <h2>Hóa đơn của tôi</h2>${l.bills.map(receipt).join("") || "<p>Chưa có hóa đơn.</p>"}</section>`,
+ <h2>Hóa đơn của tôi</h2>${l.bills.map((b) => receipt(b, root === app)).join("") || "<p>Chưa có hóa đơn.</p>"}</section>`,
      )
      .join("") ||
    '<section class="card block"><h2>Chưa có phòng được cấp quyền</h2><p>Liên hệ chủ trọ và kiểm tra xem email đăng nhập đã khớp với hợp đồng hay chưa.</p></section>'
  }</main>`;
+  if (root === app) {
+    for (const button of root.querySelectorAll("[data-qr]"))
+      button.onclick = () =>
+        showQR(request, button.dataset.qr, () => location.reload());
+    if (session.leases.length)
+      watchPayments(request, async (info) => {
+        if (info.rev !== session.rev) {
+          const next = await request("session");
+          if (
+            next.role !== "tenant" ||
+            JSON.stringify(next.leases) !== JSON.stringify(session.leases)
+          )
+            location.reload();
+          else session.rev = next.rev;
+        }
+      });
+  }
   root.querySelector("#exit").onclick = () => logout(session.hosted);
   root.querySelector("#refresh").onclick = () => location.reload();
 }

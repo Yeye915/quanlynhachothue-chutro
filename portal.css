@@ -207,3 +207,140 @@ dialog .tenant {
 dialog .tenant .block {
   margin-bottom: 0;
 }
+.bankCards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+}
+.bankLabel,
+.bankHelp li b {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bankLabel svg {
+  color: var(--teal);
+}
+.bankAccount {
+  margin: 20px 0;
+  display: grid;
+  padding: 18px 20px;
+  gap: 6px;
+  color: white;
+  border-radius: 14px;
+  background: linear-gradient(125deg, #08685a, #07957f);
+}
+.bankAccount strong,
+.qrCode strong {
+  font-size: 1.52rem;
+  letter-spacing: 0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.bankAccount span,
+.bankHelp li p,
+.qrBody p,
+.qrStatus {
+  font-size: 0.88rem;
+}
+.bankHelp ol {
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  list-style: none;
+  counter-reset: step;
+  margin: 22px 0 0;
+}
+.bankHelp li b::before {
+  counter-increment: step;
+  content: counter(step);
+  border-radius: 50%;
+  background: var(--pale);
+  color: var(--teal);
+  padding: 5px 10px;
+}
+.hookSetup summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 600;
+}
+.hookSetup label,
+.hookSetup p {
+  margin-top: 12px;
+}
+.tenantPay {
+  margin: 14px 0 20px;
+}
+.qrCode,
+.paidMark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: var(--teal);
+}
+.qrCode span {
+  color: var(--gray);
+  font-size: 0.86rem;
+}
+.qrimage {
+  margin: 6px auto 10px;
+  width: min(255px, 100%, 39vh);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.qrBody .facts b {
+  max-width: 67%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.qrBody .ref {
+  font-family: monospace;
+  color: var(--teal);
+}
+.qrStatus {
+  padding: 12px;
+  background: var(--pale);
+  color: #155e51;
+  text-align: center;
+  border-radius: 10px;
+  margin: 14px auto;
+}
+.paidMark {
+  padding: 30px 0;
+}
+.payDialog .actions {
+  justify-content: center;
+}
+.payDialog button[hidden] {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .bankCards,
+  .bankHelp ol {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .bankCards .rowhead {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 530px) {
+  .payDialog {
+    padding: 18px 14px;
+  }
+  .qrBody .facts {
+    font-size: 0.85rem;
+  }
+  .qrBody .facts b {
+    max-width: 61%;
+  }
+  .payDialog .actions {
+    flex-wrap: wrap;
+  }
+}
+@media print {
+  .payDialog .qrStatus {
+    display: none;
+  }
+}

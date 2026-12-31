@@ -1,0 +1,118 @@
+{
+  "name": "TrọAn · Báo đã thu qua Gmail",
+  "active": false,
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "troan-da-thu",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "2b9e6163-0ea9-47eb-90f4-76229e7ac97a",
+      "name": "TrọAn báo đã thu",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "970e7b09-a771-4ffa-a6af-a312c1039785",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dc40dd1a-bf9a-4444-8e37-13d5e8de075d",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "invoice.paid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "f7a85ed6-1abb-4824-963e-4e43b189a17f",
+              "leftValue": "={{ $json.body.ref }}",
+              "rightValue": "^TA[0-9A-F]{16}$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b54edbab-7568-4617-8fc8-8558e63aacdc",
+      "name": "Đã nhận đủ",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "chutro@example.invalid",
+        "subject": "=TrọAn · Đã thu đủ tiền cho {{ $json.body.ref }}",
+        "emailType": "text",
+        "message": "=Đã thu đủ {{ Number($json.body.total).toLocaleString('vi-VN') }} ₫ cho hóa đơn {{ $json.body.ref }}.\nGiao dịch cuối cùng là {{ Number($json.body.amount).toLocaleString('vi-VN') }} ₫, nhận lúc {{ DateTime.fromISO($json.body.receivedAt).setZone('Asia/Ho_Chi_Minh').toFormat('HH:mm dd/MM/yyyy') }}.\nXem lịch sử trong mục Thu tiền QR trên TrọAn.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d193ea36-bdff-4130-bd23-ed084e98ff3f",
+      "name": "Báo cho chủ trọ",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        -80
+      ]
+    }
+  ],
+  "connections": {
+    "TrọAn báo đã thu": {
+      "main": [
+        [
+          {
+            "node": "Đã nhận đủ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đã nhận đủ": {
+      "main": [
+        [
+          {
+            "node": "Báo cho chủ trọ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  }
+}

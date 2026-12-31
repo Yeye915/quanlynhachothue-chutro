@@ -1,3 +1,4 @@
+import { paymentApi, syncBank, enforcePayments } from "./bank.js";
 import { validate, charge, balance, today, after, uid } from "./model.js";
 export const norm = (s) =>
   String(s || "")
@@ -85,6 +86,7 @@ export function tenantData(data, email, onlyLease) {
           .map((b) =>
             Object.fromEntries(
               [
+                "id",
                 "month",
                 "due",
                 "rent",
@@ -191,7 +193,7 @@ export async function confirm(db, ticket, sent) {
     ticket,
   );
 }
-export async function api(req, db, user, config = {}) {
+export async function api(req, db, user, config = {}, bankOptions = {}) {
   const path = new URL(req.url).pathname,
     method = req.method;
   if (
@@ -201,9 +203,22 @@ export async function api(req, db, user, config = {}) {
         req.headers.get("Origin") !== new URL(req.url).origin))
   )
     return denied();
+  if (path === "/api/bank" || path.startsWith("/api/bank/"))
+    return paymentApi(req, db, user, {
+      ...bankOptions,
+      lastRun: config.lastRun,
+    });
   if (user?.role === "service") {
     if (method !== "POST") return denied();
-    if (path === "/api/jobs/next") return reply({ mail: await claim(db) });
+    if (path === "/api/jobs/next") {
+      const sync = await syncBank(db, bankOptions);
+      if (["error", "checking", "ready"].includes(sync.status))
+        return reply(
+          { error: "Chưa thể đối chiếu SePay, tạm dừng nhắc tiền." },
+          503,
+        );
+      return reply({ mail: await claim(db) });
+    }
     if (path === "/api/jobs/result") {
       const { ticket, sent } = await req.json();
       if (typeof ticket !== "string" || typeof sent !== "boolean")
@@ -235,7 +250,7 @@ export async function api(req, db, user, config = {}) {
     if (user.role === "owner")
       return reply({ role: "owner", rev, data, ...config });
     const leases = tenantData(data, user.email, user.lease);
-    return reply({ role: "tenant", leases, hosted: !!config.hosted });
+    return reply({ role: "tenant", rev, leases, hosted: !!config.hosted });
   }
   if (user?.role !== "owner") return denied();
   if (path === "/api/state" && method === "PUT") {
@@ -248,6 +263,17 @@ export async function api(req, db, user, config = {}) {
         { error: "Dữ liệu hoặc email không hợp lệ. Hãy kiểm tra lại." },
         400,
       );
+    }
+    const prior = await read(db);
+    if (v.rev !== prior.rev)
+      return reply(
+        { error: "Dữ liệu đã thay đổi. Hãy tải lại trước khi chỉnh sửa." },
+        409,
+      );
+    try {
+      enforcePayments(prior.data, v.data);
+    } catch (e) {
+      return reply({ error: e.message }, 409);
     }
     const body = JSON.stringify(v.data);
     if (new TextEncoder().encode(body).length > 1800000)

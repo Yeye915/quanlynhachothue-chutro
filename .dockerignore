@@ -1,0 +1,9 @@
+*
+!package*.json
+!*.js
+!index.html
+!*.css
+!*.svg
+!owner.jpg
+!fonts/
+!migrations/

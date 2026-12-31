@@ -97,6 +97,7 @@ test("Chỉ chủ trọ mới lưu được dữ liệu, không cho ghi đè phi
     owner = { role: "owner" },
     tenant = { role: "tenant", email };
   const { data } = make();
+  for (const b of data.houses[0].bills) b.paid = 0;
   const call = (
     user,
     path = "state",

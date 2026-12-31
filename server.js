@@ -1,6 +1,7 @@
+import { syncBank } from "./bank.js";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import nodemailer from "nodemailer";
 import { api, claim, confirm, grants, read, norm, emailOK } from "./backend.js";
@@ -9,13 +10,25 @@ const env = process.env,
   port = Number(env.PORT || 8000);
 const origin = new URL(env.APP_ORIGIN || "http://localhost:" + port).origin;
 const secure = origin.startsWith("https:");
-if (!secure && !["localhost", "127.0.0.1"].includes(host))
+if (
+  !secure &&
+  !["localhost", "127.0.0.1"].includes(host) &&
+  !(env.LOCAL_COMPOSE === "true" && origin === "http://localhost:8000")
+)
   throw Error("Đặt APP_ORIGIN dùng HTTPS trước khi mở máy chủ ra mạng.");
 if (!emailOK(env.OWNER_EMAIL) || !env.OWNER_KEY || env.OWNER_KEY.length < 24)
   throw Error("Cấu hình OWNER_EMAIL và OWNER_KEY ít nhất 24 ký tự trong .env.");
 mkdirSync("data", { recursive: true, mode: 0o700 });
+const bankKeyFile = "data/bank.key";
+if (!existsSync(bankKeyFile))
+  writeFileSync(bankKeyFile, randomBytes(32).toString("hex"), {
+    flag: "wx",
+    mode: 0o600,
+  });
+const bankOptions = { key: readFileSync(bankKeyFile, "utf8").trim() };
 const sqlite = new DatabaseSync("data/troan.sqlite");
 sqlite.exec(readFileSync("migrations/0001_portal.sql", "utf8"));
+sqlite.exec(readFileSync("migrations/0002_vietqr.sql", "utf8"));
 sqlite.exec(
   "CREATE TABLE IF NOT EXISTS codes (lease TEXT PRIMARY KEY,email TEXT, digest TEXT);",
 );
@@ -84,10 +97,16 @@ async function tick() {
     sending = false;
   }
 }
+async function reconcile() {
+  const result = await syncBank(db, bankOptions);
+  if (!["error", "checking", "ready"].includes(result.status)) await tick();
+  return result;
+}
 function schedule() {
   for (const map of [sessions, attempts])
     for (const [k, v] of map) if (v.until < Date.now()) map.delete(k);
-  tick().catch(() => console.warn("Chưa thể xử lý lịch nhắc."));
+  if (env.AUTOMATION_DRIVER !== "n8n")
+    reconcile().catch(() => console.warn("Chưa thể xử lý lịch nhắc."));
 }
 const types = {
   html: "text/html; charset=utf-8",
@@ -128,9 +147,26 @@ createServer(async (req, res) => {
     const u = new URL(req.url, origin),
       path = u.pathname;
     if (u.origin !== origin) return deny();
+    if (path === "/api/automation/run") {
+      const k = env.N8N_RUN_KEY;
+      if (
+        req.method !== "POST" ||
+        !k ||
+        k.length < 32 ||
+        !equal(digest(k), digest(req.headers["x-troan-key"] || ""))
+      )
+        return deny();
+      const result = await reconcile();
+      sqlite
+        .prepare(
+          "INSERT INTO runs(id,checked) VALUES(3,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked",
+        )
+        .run(new Date().toISOString());
+      return json(result, result.status === "error" ? 503 : 200);
+    }
     if (!path.startsWith("/api/")) {
       if (
-        !/^\/(?:|index\.html|(?:app|model|icons|portal)\.js|style\.css|portal\.css|(?:logo|town)\.svg|owner\.jpg|fonts\/(?:font\.css|files\/[a-z0-9-]+\.woff2))$/.test(
+        !/^\/(?:|index\.html|(?:app|model|icons|portal|vietqr|qrcode|payments)\.js|style\.css|portal\.css|(?:logo|town)\.svg|owner\.jpg|fonts\/(?:font\.css|files\/[a-z0-9-]+\.woff2))$/.test(
           path,
         )
       )
@@ -223,10 +259,19 @@ createServer(async (req, res) => {
       headers: { Origin: origin, "Content-Type": "application/json" },
       body: req.method === "GET" ? undefined : body,
     });
-    const output = await api(request, db, user, {
-      hosted: false,
-      mailer: !!mail,
-    });
+    const output = await api(
+      request,
+      db,
+      user,
+      {
+        hosted: false,
+        mailer: !!mail,
+        automation: env.AUTOMATION_DRIVER === "n8n" ? "n8n" : "node",
+        lastRun: sqlite.prepare("SELECT checked FROM runs WHERE id=3").get()
+          ?.checked,
+      },
+      bankOptions,
+    );
     if (output.ok && path === "/api/state" && req.method === "PUT") {
       const { data } = await read(db);
       for (const row of sqlite.prepare("SELECT lease,email FROM codes").all()) {
